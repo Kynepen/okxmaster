@@ -1,0 +1,39 @@
+{
+  "onchain_os": {
+    "wallet_address": "YOUR_OKX_WALLET_ADDRESS",
+    "chain_id": 66,
+    "rpc_url": "https://exchainrpc.okex.org"
+  },
+  "okx": {
+    "api_key": "YOUR_OKX_API_KEY",
+    "api_secret": "YOUR_OKX_API_SECRET",
+    "passphrase": "YOUR_OKX_PASSPHRASE",
+    "testnet": true
+  },
+  "telegram": {
+    "bot_token": "YOUR_TELEGRAM_BOT_TOKEN",
+    "chat_id": "YOUR_CHAT_ID"
+  },
+  "features": {
+    "asset_dashboard": {
+      "enabled": true,
+      "update_interval": 300
+    },
+    "new_token_monitor": {
+      "enabled": true,
+      "check_interval": 60
+    },
+    "gas_predictor": {
+      "enabled": true,
+      "forecast_hours": [1, 6, 12]
+    },
+    "smart_money_tracker": {
+      "enabled": true,
+      "min_transfer_amount": 10000
+    },
+    "arbitrage_scanner": {
+      "enabled": true,
+      "min_profit_percent": 0.5
+    }
+  }
+}
