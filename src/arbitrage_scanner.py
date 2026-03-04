@@ -2,194 +2,122 @@
 跨链套利扫描 - 发现价格差异机会
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 from dataclasses import dataclass
 from loguru import logger
 
-from .onchain_os import OnchainOSConnector
-
 
 @dataclass
-class PriceInfo:
-    """价格信息"""
+class TokenPrice:
+    """代币价格数据"""
     chain: str
-    price: float
-    gas_cost: float  # 跨链Gas成本估算
+    symbol: str
+    price_usd: float
+    dex: str
+    liquidity: float
 
 
 class ArbitrageScanner:
     """跨链套利扫描器"""
     
-    def __init__(self, onchain_os: OnchainOSConnector, config: Dict):
-        self.onchain_os = onchain_os
+    def __init__(self, config: Dict):
         self.config = config
-        self.min_profit = config.get('min_profit_percent', 0.5)  # 最小套利空间%
-        
-        # 模拟其他链的数据（实际项目需要连接多个RPC）
-        self.mock_prices = {
-            'OKX': {'ETH': 3456.78, 'USDT': 1.0, 'OKT': 20.5},
-            'Ethereum': {'ETH': 3460.12, 'USDT': 1.0, 'OKT': 20.8},
-            'Arbitrum': {'ETH': 3455.34, 'USDT': 0.999, 'OKT': 20.3}
-        }
-        
-        logger.info(f"💱 跨链套利扫描器初始化完成 | 最小套利: {self.min_profit}%")
+        self.min_profit_percent = config.get('min_profit_percent', 0.5)
+        logger.info("💱 套利扫描器初始化完成")
     
-    def get_token_price(self, chain: str, token: str) -> float:
-        """获取代币价格（模拟）"""
-        return self.mock_prices.get(chain, {}).get(token, 0)
+    def get_mock_prices(self, symbol: str = 'OKT') -> List[TokenPrice]:
+        """获取模拟价格数据"""
+        # 实际应用中从各个 DEX 获取真实价格
+        return [
+            TokenPrice('OKX Chain', symbol, 50.5, 'OKX DEX', 1000000),
+            TokenPrice('Ethereum', symbol, 51.2, 'Uniswap', 5000000),
+            TokenPrice('BSC', symbol, 50.8, 'PancakeSwap', 2000000),
+            TokenPrice('Arbitrum', symbol, 51.0, 'Camelot', 1500000),
+        ]
     
-    def estimate_bridge_cost(self, from_chain: str, to_chain: str) -> float:
-        """估算跨链桥成本"""
-        # 简化估算，实际项目需要查询具体桥的费用
-        base_cost = 5  # 基础跨链费用（美元）
-        
-        # OKX Chain 跨链成本较低
-        if 'OKX' in [from_chain, to_chain]:
-            return base_cost * 0.8
-        
-        return base_cost * 1.2
-    
-    def scan_arbitrage(self, token: str = 'ETH', amount: float = 1.0) -> List[Dict]:
-        """扫描套利机会"""
+    def find_arbitrage_opportunities(self) -> List[Dict]:
+        """发现套利机会"""
         opportunities = []
         
-        try:
-            chains = ['OKX', 'Ethereum', 'Arbitrum']
-            
-            for buy_chain in chains:
-                for sell_chain in chains:
-                    if buy_chain == sell_chain:
-                        continue
-                    
-                    buy_price = self.get_token_price(buy_chain, token)
-                    sell_price = self.get_token_price(sell_chain, token)
-                    
-                    if buy_price <= 0 or sell_price <= 0:
-                        continue
-                    
-                    # 计算价差
-                    price_diff = sell_price - buy_price
-                    profit_percent = (price_diff / buy_price) * 100
-                    
-                    # 扣除跨链成本
-                    bridge_cost = self.estimate_bridge_cost(buy_chain, sell_chain)
-                    gross_profit = price_diff * amount
-                    net_profit = gross_profit - bridge_cost
-                    
-                    if profit_percent >= self.min_profit and net_profit > 0:
-                        opportunities.append({
-                            'token': token,
-                            'buy_chain': buy_chain,
-                            'sell_chain': sell_chain,
-                            'buy_price': buy_price,
-                            'sell_price': sell_price,
-                            'amount': amount,
-                            'gross_profit': gross_profit,
-                            'bridge_cost': bridge_cost,
-                            'net_profit': net_profit,
-                            'profit_percent': profit_percent
-                        })
-            
-            # 按净利润排序
-            opportunities.sort(key=lambda x: x['net_profit'], reverse=True)
-            
-        except Exception as e:
-            logger.error(f"扫描套利失败: {e}")
+        # 获取各链价格
+        prices = self.get_mock_prices('OKT')
         
-        return opportunities
+        # 比较所有链对
+        for i, buy_chain in enumerate(prices):
+            for j, sell_chain in enumerate(prices):
+                if i == j:
+                    continue
+                
+                # 计算价差
+                price_diff = sell_chain.price_usd - buy_chain.price_usd
+                profit_percent = (price_diff / buy_chain.price_usd) * 100
+                
+                # 估算 Gas 费 (简化计算)
+                gas_cost_usd = 5.0  # 假设跨链桥费用
+                
+                # 计算净利润
+                net_profit = price_diff - gas_cost_usd
+                net_profit_percent = (net_profit / buy_chain.price_usd) * 100
+                
+                if net_profit_percent >= self.min_profit_percent:
+                    opportunities.append({
+                        'buy_chain': buy_chain.chain,
+                        'buy_price': buy_chain.price_usd,
+                        'buy_dex': buy_chain.dex,
+                        'sell_chain': sell_chain.chain,
+                        'sell_price': sell_chain.price_usd,
+                        'sell_dex': sell_chain.dex,
+                        'gross_profit': profit_percent,
+                        'gas_cost': gas_cost_usd,
+                        'net_profit': net_profit_percent,
+                        'min_amount': 100  # 最低套利金额
+                    })
+        
+        # 按净利润排序
+        opportunities.sort(key=lambda x: x['net_profit'], reverse=True)
+        
+        return opportunities[:3]  # 返回前3个机会
     
     def get_arbitrage_report(self) -> str:
         """获取套利报告"""
-        try:
-            report = """💱 *跨链套利扫描报告*
+        opportunities = self.find_arbitrage_opportunities()
+        
+        if not opportunities:
+            return f"""💱 *跨链套利扫描*
+
+⏳ 当前没有发现套利机会
+💡 建议: 等待市场波动
+📊 监控阈值: >{self.min_profit_percent}% 净利润"""
+        
+        report = f"""💱 *跨链套利机会* ({len(opportunities)}个)
 
 """
-            
-            # 扫描主流代币
-            tokens = ['ETH', 'OKT']
-            all_opportunities = []
-            
-            for token in tokens:
-                ops = self.scan_arbitrage(token, amount=1.0)
-                all_opportunities.extend(ops)
-            
-            if not all_opportunities:
-                report += "📊 未发现满足条件的套利机会\n"
-                report += f"💡 当前最小套利阈值: {self.min_profit}%\n"
-                report += "\n*提示: 可以降低阈值查看更多机会*"
-                return report
-            
-            # 显示最佳机会
-            report += f"🎯 *发现 {len(all_opportunities)} 个套利机会*\n\n"
-            
-            for i, op in enumerate(all_opportunities[:3], 1):
-                report += f"""
-📌 *机会 #{i}*
-├─ 代币: {op['token']}
-├─ 买入链: {op['buy_chain']} (${op['buy_price']:.2f})
-├─ 卖出链: {op['sell_chain']} (${op['sell_price']:.2f})
-├─ 价差: {op['profit_percent']:.2f}%
-├─ 数量: {op['amount']} {op['token']}
-├─ 毛利润: ${op['gross_profit']:.2f}
-├─ 跨链成本: ${op['bridge_cost']:.2f}
-└─ *净利润: ${op['net_profit']:.2f}* ✅
-"""
-            
-            # 操作建议
-            best = all_opportunities[0]
-            report += f"\n💡 *操作建议*\n"
-            report += f"🎯 最佳机会: {best['buy_chain']} → {best['sell_chain']}\n"
-            report += f"💰 预计净收益: ${best['net_profit']:.2f}\n"
-            
-            if best['net_profit'] > 10:
-                report += "🚀 利润空间较大，值得操作\n"
-            elif best['net_profit'] > 5:
-                report += "✅ 利润空间适中，可以考虑\n"
-            else:
-                report += "⚠️ 利润空间较小，需权衡成本\n"
-            
-            # 风险提示
-            report += "\n⚠️ *风险提示*\n"
-            report += "• 价格波动可能导致套利失败\n"
-            report += "• 跨链桥可能存在延迟\n"
-            report += "• 请确保有足够资金支付Gas费\n"
-            
-            return report
         
-        except Exception as e:
-            logger.error(f"生成套利报告失败: {e}")
-            return "❌ 获取套利报告失败"
+        for i, opp in enumerate(opportunities, 1):
+            profit_emoji = '🟢' if opp['net_profit'] > 2 else '🟡' if opp['net_profit'] > 1 else '⚪'
+            
+            report += f"""
+{profit_emoji} *机会 #{i}*
+📥 买入: {opp['buy_chain']} @ \${opp['buy_price']:.2f}
+📤 卖出: {opp['sell_chain']} @ \${opp['sell_price']:.2f}
+📊 毛利: {opp['gross_profit']:.2f}%
+⛽ Gas费: \${opp['gas_cost']:.2f}
+💰 *净利润: {opp['net_profit']:.2f}%*
+💵 最低投入: {opp['min_amount']} OKT
+---"""
+        
+        report += "\n\n⚠️ *风险提示*: 套利需考虑滑点、跨链时间、价格波动"
+        
+        return report
     
-    def get_chain_comparison(self, token: str = 'ETH') -> str:
-        """获取链间价格对比"""
-        try:
-            report = f"""📊 *{token} 价格对比*
-
-"""
-            
-            chains = ['OKX', 'Ethereum', 'Arbitrum']
-            prices = []
-            
-            for chain in chains:
-                price = self.get_token_price(chain, token)
-                prices.append((chain, price))
-            
-            # 找出最低和最高
-            min_chain, min_price = min(prices, key=lambda x: x[1])
-            max_chain, max_price = max(prices, key=lambda x: x[1])
-            
-            for chain, price in prices:
-                indicator = "🟢 最低" if chain == min_chain else "🔴 最高" if chain == max_chain else "⚪"
-                report += f"{chain:12} ${price:,.2f} {indicator}\n"
-            
-            diff = ((max_price - min_price) / min_price) * 100
-            report += f"\n📈 最大价差: {diff:.2f}%\n"
-            
-            if diff > 1:
-                report += f"💡 套利空间: {min_chain} 买入 → {max_chain} 卖出\n"
-            
-            return report
-        
-        except Exception as e:
-            logger.error(f"生成价格对比失败: {e}")
-            return "❌ 获取价格对比失败"
+    def estimate_bridge_time(self, from_chain: str, to_chain: str) -> int:
+        """估算跨链时间 (分钟)"""
+        # 简化估算
+        bridge_times = {
+            ('OKX Chain', 'Ethereum'): 15,
+            ('OKX Chain', 'BSC'): 10,
+            ('OKX Chain', 'Arbitrum'): 12,
+            ('Ethereum', 'OKX Chain'): 15,
+            ('BSC', 'OKX Chain'): 10,
+        }
+        return bridge_times.get((from_chain, to_chain), 20)
